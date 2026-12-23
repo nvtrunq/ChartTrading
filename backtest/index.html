@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrungNguyenGold | Backtest vàng XAUUSD</title>
+<meta name="theme-color" content="#0f1115">
+<style>
+:root{--bg:#0f1115;--panel:#171a21;--line:#2a2f3a;--text:#e6e8ee;--muted:#8b93a7;--accent:#3b82f6;--up:#16a37f;--down:#e5484d;--grid:#222733;--field:#10131a}
+@media (prefers-color-scheme: light){:root{--bg:#f5f6f8;--panel:#ffffff;--line:#dde1e8;--text:#14171f;--muted:#5d667a;--accent:#2563eb;--up:#0f8a6a;--down:#d12c35;--grid:#eceff4;--field:#f5f6f8}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:12px}
+h1{font-size:18px;margin:6px 0 2px}
+.sub{color:var(--muted);margin:0 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+input,select{width:100%;background:var(--field);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:7px 8px;font:inherit;min-height:34px}
+input[type=checkbox]{width:auto;min-height:0;margin-right:6px}
+.chk{display:flex;align-items:center;padding-top:20px;color:var(--text);font-size:13px}
+button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;color:var(--text);border:1px solid var(--line);padding:5px 10px;font-weight:500}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#status{color:var(--muted);font-size:13px;margin-top:8px;min-height:18px}
+#status.err{color:var(--down)}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.stat{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:16px}
+.stat span{font-size:12px;color:var(--muted)}
+.pos{color:var(--up)}.neg{color:var(--down)}
+.chartbox{position:relative;width:100%}
+canvas{width:100%;display:block;touch-action:none}
+#price{height:360px;cursor:grab}
+#equity{height:190px;cursor:pointer}
+#hover{position:absolute;left:8px;top:6px;font-size:12px;color:var(--muted);pointer-events:none;background:color-mix(in srgb,var(--panel) 80%,transparent);padding:1px 4px;border-radius:4px}
+.tablewrap{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
+th,td{padding:5px 8px;text-align:right;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--panel);color:var(--muted);font-weight:600}
+td:nth-child(2),th:nth-child(2),td:nth-child(3),th:nth-child(3),td:nth-child(5),th:nth-child(5){text-align:left}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--grid)}
+.note{font-size:12px;color:var(--muted)}
+.hide{display:none}
+h2{font-size:14px;margin:0 0 8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Backtest vàng XAUUSD</h1>
+<p class="sub">Chọn file CSV xuất từ MT5. Dữ liệu được xử lý ngay trên máy của bạn, không tải lên đâu cả.</p>
+
+<section class="card">
+  <div class="grid">
+    <div style="grid-column:1/-1">
+      <label for="file">File CSV (Time,Open,High,Low,Close,Volume)</label>
+      <input id="file" type="file" accept=".csv,.txt,text/csv">
+    </div>
+    <div><label for="resample">Gộp nến</label>
+      <select id="resample"><option value="0">Không gộp</option><option value="5">5 phút</option><option value="15">15 phút</option><option value="30">30 phút</option><option value="60">1 giờ</option><option value="240">4 giờ</option><option value="1440">1 ngày</option></select></div>
+    <div><label for="from">Từ ngày</label><input id="from" type="date"></div>
+    <div><label for="to">Đến ngày</label><input id="to" type="date"></div>
+    <div><label for="strategy">Chiến lược</label>
+      <select id="strategy"><option value="sma">Cắt nhau 2 đường MA</option><option value="rsi">RSI quá bán / quá mua</option><option value="breakout">Phá vỡ đỉnh đáy</option></select></div>
+    <div class="p-sma"><label for="fast">MA nhanh</label><input id="fast" type="number" value="20" min="1"></div>
+    <div class="p-sma"><label for="slow">MA chậm</label><input id="slow" type="number" value="50" min="2"></div>
+    <div class="p-rsi hide"><label for="period">Chu kỳ RSI</label><input id="period" type="number" value="14" min="2"></div>
+    <div class="p-rsi hide"><label for="low">Mua khi RSI dưới</label><input id="low" type="number" value="30"></div>
+    <div class="p-rsi hide"><label for="high">Bán khi RSI trên</label><input id="high" type="number" value="70"></div>
+    <div class="p-brk hide"><label for="n">Số nến đỉnh đáy</label><input id="n" type="number" value="55" min="2"></div>
+    <div class="chk"><label style="margin:0;color:var(--text)"><input id="longonly" type="checkbox">Chỉ mua (không bán khống)</label></div>
+    <div><label for="capital">Vốn (USD)</label><input id="capital" type="number" value="10000"></div>
+    <div><label for="lots">Khối lượng (lot)</label><input id="lots" type="number" value="0.1" step="0.01" min="0.01"></div>
+    <div><label for="spread">Spread (USD giá)</label><input id="spread" type="number" value="0.30" step="0.05" min="0"></div>
+    <div><label for="commission">Phí mỗi lot (USD)</label><input id="commission" type="number" value="0" step="0.5" min="0"></div>
+    <div><label for="contract">Oz mỗi lot</label><input id="contract" type="number" value="100" min="1"></div>
+    <div><label for="sl">Cắt lỗ (USD giá, 0 = tắt)</label><input id="sl" type="number" value="0" step="0.5" min="0"></div>
+    <div><label for="tp">Chốt lời (USD giá, 0 = tắt)</label><input id="tp" type="number" value="0" step="0.5" min="0"></div>
+  </div>
+  <div class="row" style="margin-top:12px"><button id="run" disabled>Chạy backtest</button></div>
+  <div id="status">Chưa chọn file.</div>
+</section>
+
+<div id="results" class="hide">
+  <section class="card"><h2>Kết quả</h2><div class="stats" id="stats"></div></section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Biểu đồ giá và lệnh</h2>
+      <div class="row">
+        <button class="ghost" id="zin">+</button><button class="ghost" id="zout">−</button>
+        <button class="ghost" id="pl">←</button><button class="ghost" id="pr">→</button>
+        <button class="ghost" id="pend">Cuối</button>
+      </div>
+    </div>
+    <div class="chartbox"><canvas id="price"></canvas><div id="hover"></div></div>
+    <p class="note">Kéo để di chuyển, lăn chuột để phóng to hoặc thu nhỏ. Tam giác xanh là mua, đỏ là bán, dấu × là điểm thoát lệnh.</p>
+  </section>
+
+  <section class="card">
+    <h2>Đường vốn và mức sụt giảm</h2>
+    <div class="chartbox"><canvas id="equity"></canvas></div>
+    <p class="note">Bấm vào đường vốn để đưa biểu đồ giá tới thời điểm đó.</p>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Danh sách lệnh <span id="tcount" class="note"></span></h2>
+      <button class="ghost" id="dl">Tải CSV lệnh</button>
+    </div>
+    <div class="tablewrap"><table><thead><tr><th>#</th><th>Hướng</th><th>Vào lúc</th><th>Giá vào</th><th>Thoát lúc</th><th>Giá thoát</th><th>Lãi/lỗ</th><th>Nến</th><th>Lý do</th></tr></thead><tbody id="tbody"></tbody></table></div>
+  </section>
+</div>
+
+<p class="note">Quy ước: tín hiệu lấy khi nến đóng, lệnh khớp ở giá mở nến kế tiếp. Dữ liệu MT5 là giá Bid nên lệnh mua cộng thêm spread. 1 lot vàng tính 100 oz. Nếu một nến chạm cả cắt lỗ lẫn chốt lời thì coi như cắt lỗ trước. Giờ hiển thị là giờ máy chủ của sàn trong file. Chưa tính swap và trượt giá. Kết quả quá khứ không đảm bảo tương lai, đây không phải lời khuyên đầu tư.</p>
+</main>
+
+<script>
+//ENGINE-START
+function parseTs(s){
+  s=String(s).trim();
+  if(/^\d{9,13}$/.test(s)){const k=Number(s);return k<1e11?k*1000:k;}
+  const m=/^(\d{4})[.\-\/](\d{2})[.\-\/](\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if(!m)return NaN;
+  return Date.UTC(+m[1],+m[2]-1,+m[3],+(m[4]||0),+(m[5]||0),+(m[6]||0));
+}
+function parseCSV(text){
+  if(text.charCodeAt(0)===0xFEFF)text=text.slice(1);
+  const lines=text.split(/\r?\n/);
+  const head=lines[0]||'';
+  const sep=head.includes('\t')?'\t':(head.includes(';')&&!head.includes(',')?';':',');
+  const cols=head.split(sep).map(s=>s.trim().replace(/^<|>$/g,'').toLowerCase());
+  const ix=nm=>cols.indexOf(nm);
+  const iDate=ix('date'),iTime=ix('time');
+  let iTs=ix('ts');if(iTs<0)iTs=iDate>=0?-1:(iTime>=0?iTime:0);
+  const iO=ix('open'),iH=ix('high'),iL=ix('low'),iC=ix('close');
+  if(iO<0||iH<0||iL<0||iC<0)throw new Error('Không thấy các cột Open, High, Low, Close ở dòng đầu của file.');
+  let iV=ix('volume');if(iV<0)iV=ix('tickvol');
+  const rows=[];
+  for(let k=1;k<lines.length;k++){
+    const ln=lines[k];if(!ln)continue;
+    const p=ln.split(sep);
+    let ts;
+    if(iDate>=0)ts=parseTs(p[iDate]+(iTime>=0?' '+p[iTime]:''));else ts=parseTs(p[iTs]);
+    const o=+p[iO],h=+p[iH],l=+p[iL],c=+p[iC];
+    if(!(ts===ts)||!(o===o)||!(h===h)||!(l===l)||!(c===c))continue;
+    rows.push([ts,o,h,l,c,iV>=0?(+p[iV]||0):0]);
+  }
+  if(rows.length<100)throw new Error('Quá ít dòng dữ liệu hợp lệ ('+rows.length+').');
+  let sorted=true;for(let k=1;k<rows.length;k++)if(rows[k][0]<=rows[k-1][0]){sorted=false;break;}
+  let r=rows;
+  if(!sorted){r=rows.slice().sort((a,b)=>a[0]-b[0]);const u=[];for(const x of r){if(!u.length||u[u.length-1][0]!==x[0])u.push(x);}r=u;}
+  const n=r.length,d={t:new Float64Array(n),o:new Float64Array(n),h:new Float64Array(n),l:new Float64Array(n),c:new Float64Array(n),v:new Float64Array(n)};
+  for(let k=0;k<n;k++){d.t[k]=r[k][0];d.o[k]=r[k][1];d.h[k]=r[k][2];d.l[k]=r[k][3];d.c[k]=r[k][4];d.v[k]=r[k][5];}
+  return d;
+}
+function sliceRange(d,fromMs,toMs){
+  let a=0,b=d.t.length;
+  if(fromMs!=null){while(a<b&&d.t[a]<fromMs)a++;}
+  if(toMs!=null){while(b>a&&d.t[b-1]>=toMs)b--;}
+  const f=x=>x.slice(a,b);
+  return {t:f(d.t),o:f(d.o),h:f(d.h),l:f(d.l),c:f(d.c),v:f(d.v)};
+}
+function resample(d,minutes){
+  if(!minutes)return d;
+  const B=minutes*60000,n=d.t.length,T=[],O=[],H=[],L=[],C=[],V=[];
+  let cur=null;
+  for(let i=0;i<n;i++){
+    const b=Math.floor(d.t[i]/B)*B;
+    if(b!==cur){cur=b;T.push(b);O.push(d.o[i]);H.push(d.h[i]);L.push(d.l[i]);C.push(d.c[i]);V.push(d.v[i]);}
+    else{const k=T.length-1;if(d.h[i]>H[k])H[k]=d.h[i];if(d.l[i]<L[k])L[k]=d.l[i];C[k]=d.c[i];V[k]+=d.v[i];}
+  }
+  const F=Float64Array.from.bind(Float64Array);
+  return {t:F(T),o:F(O),h:F(H),l:F(L),c:F(C),v:F(V)};
+}
+function smaArr(a,n){
+  const out=new Float64Array(a.length).fill(NaN);let s=0;
+  for(let i=0;i<a.length;i++){s+=a[i];if(i>=n)s-=a[i-n];if(i>=n-1)out[i]=s/n;}
+  return out;
+}
+function sigSMA(d,fast,slow,longOnly){
+  const f=smaArr(d.c,fast),s=smaArr(d.c,slow),out=new Int8Array(d.c.length);
+  for(let i=0;i<out.length;i++){
+    if(f[i]!==f[i]||s[i]!==s[i])out[i]=0;else{out[i]=f[i]>s[i]?1:-1;if(longOnly&&out[i]<0)out[i]=0;}
+  }
+  return out;
+}
+function sigRSI(d,period,low,high,longOnly){
+  const c=d.c,n=c.length,a=1/period,rsi=new Float64Array(n).fill(50);
+  let up=0,dn=0;
+  for(let i=1;i<n;i++){
+    const df=c[i]-c[i-1],u=df>0?df:0,w=df<0?-df:0;
+    if(i===1){up=u;dn=w;}else{up=(1-a)*up+a*u;dn=(1-a)*dn+a*w;}
+    rsi[i]=dn===0?50:100-100/(1+up/dn);
+  }
+  const out=new Int8Array(n);let pos=0;
+  for(let i=period;i<n;i++){
+    const r=rsi[i];
+    if(pos===0){if(r<low)pos=1;else if(r>high&&!longOnly)pos=-1;}
+    else if(pos===1&&r>50)pos=0;
+    else if(pos===-1&&r<50)pos=0;
+    out[i]=pos;
+  }
+  return out;
+}
+function sigBreakout(d,N,longOnly){
+  const h=d.h,l=d.l,c=d.c,n=c.length,out=new Int8Array(n);let pos=0;
+  for(let i=N+1;i<n;i++){
+    let hh=-Infinity,ll=Infinity;
+    for(let k=i-N;k<i;k++){if(h[k]>hh)hh=h[k];if(l[k]<ll)ll=l[k];}
+    if(c[i]>hh)pos=1;else if(c[i]<ll)pos=longOnly?0:-1;
+    out[i]=pos;
+  }
+  return out;
+}
+function simulate(d,target,P){
+  const o=d.o,h=d.h,l=d.l,c=d.c,n=o.length,mult=P.contract*P.lots,sp=P.spread;
+  const eq=new Float64Array(n),trades=[];
+  let realized=0,pos=0,entry=0,eI=0,slp=null,tpp=null,blocked=null;
+  const closeTrade=(i,px,why)=>{
+    const pnl=(px-entry)*pos*mult-P.commission*P.lots;
+    realized+=pnl;
+    trades.push({ei:eI,xi:i,side:pos,entry:entry,exit:px,pnl:pnl,bars:i-eI,why:why});
+    if(why==='SL'||why==='TP')blocked=i>0?target[i-1]:0;
+    pos=0;
+  };
+  for(let i=0;i<n;i++){
+    let want=i>0?target[i-1]:0;
+    if(blocked!==null){if(want===blocked)want=0;else blocked=null;}
+    if(want!==pos){
+      if(pos!==0)closeTrade(i,pos>0?o[i]:o[i]+sp,'signal');
+      if(want!==0){
+        pos=want;entry=pos>0?o[i]+sp:o[i];eI=i;
+        slp=P.sl>0?entry-P.sl*pos:null;
+        tpp=P.tp>0?entry+P.tp*pos:null;
+      }
+    }
+    if(pos!==0&&(slp!==null||tpp!==null)){
+      if(pos>0){
+        if(slp!==null&&l[i]<=slp)closeTrade(i,Math.min(slp,o[i]),'SL');
+        else if(tpp!==null&&h[i]>=tpp)closeTrade(i,Math.max(tpp,o[i]),'TP');
+      }else{
+        if(slp!==null&&h[i]+sp>=slp)closeTrade(i,Math.max(slp,o[i]+sp),'SL');
+        else if(tpp!==null&&l[i]+sp<=tpp)closeTrade(i,Math.min(tpp,o[i]+sp),'TP');
+      }
+    }
+    if(pos!==0){
+      const mark=pos>0?c[i]:c[i]+sp;
+      eq[i]=P.capital+realized+(mark-entry)*pos*mult-P.commission*P.lots;
+    }else eq[i]=P.capital+realized;
+  }
+  if(pos!==0){
+    closeTrade(n-1,pos>0?c[n-1]:c[n-1]+sp,'end');
+    eq[n-1]=P.capital+realized;
+  }
+  return {trades,eq};
+}
+function computeStats(d,res,P){
+  const eq=res.eq,tr=res.trades,n=eq.length,out={};
+  out.final=eq[n-1];out.net=eq[n-1]-P.capital;out.retPct=(eq[n-1]/P.capital-1)*100;
+  let peak=-Infinity,ddAbs=0,ddPct=0;
+  for(let i=0;i<n;i++){
+    if(eq[i]>peak)peak=eq[i];
+    const dd=eq[i]-peak;if(dd<ddAbs)ddAbs=dd;
+    const dp=dd/peak;if(dp<ddPct)ddPct=dp;
+  }
+  out.ddAbs=ddAbs;out.ddPct=ddPct*100;out.count=tr.length;
+  if(tr.length){
+    let wins=0,wsum=0,lsum=0,lcount=0,bars=0,buys=0;
+    for(const t of tr){
+      if(t.pnl>0){wins++;wsum+=t.pnl;}else{lsum+=t.pnl;lcount++;}
+      bars+=t.bars;if(t.side>0)buys++;
+    }
+    out.winPct=wins/tr.length*100;
+    out.avg=(wsum+lsum)/tr.length;
+    out.avgWin=wins?wsum/wins:0;out.avgLoss=lcount?lsum/lcount:0;
+    out.pf=lsum<0?wsum/-lsum:Infinity;
+    out.buys=buys;out.sells=tr.length-buys;out.avgBars=bars/tr.length;
+  }
+  const days=[];let curDay=null;
+  for(let i=0;i<n;i++){
+    const dk=Math.floor(d.t[i]/86400000);
+    if(dk!==curDay){curDay=dk;days.push(eq[i]);}else days[days.length-1]=eq[i];
+  }
+  const rets=[];for(let k=1;k<days.length;k++)rets.push(days[k]/days[k-1]-1);
+  if(rets.length>2){
+    const m=rets.reduce((a,b)=>a+b,0)/rets.length;
+    const v=rets.reduce((a,b)=>a+(b-m)*(b-m),0)/(rets.length-1);
+    if(v>0)out.sharpe=m/Math.sqrt(v)*Math.sqrt(252);
+  }
+  return out;
+}
+function runBacktest(d,cfg){
+  let target;
+  if(cfg.strategy==='sma'){
+    if(cfg.fast>=cfg.slow)throw new Error('MA nhanh phải nhỏ hơn MA chậm.');
+    target=sigSMA(d,cfg.fast,cfg.slow,cfg.longOnly);
+  }else if(cfg.strategy==='rsi')target=sigRSI(d,cfg.period,cfg.low,cfg.high,cfg.longOnly);
+  else target=sigBreakout(d,cfg.n,cfg.longOnly);
+  const res=simulate(d,target,cfg);
+  res.stats=computeStats(d,res,cfg);
+  return res;
+}
+//ENGINE-END
+
+/* ---------------- Giao diện ---------------- */
+const $=s=>document.querySelector(s);
+let RAW=null,DATA=null,RES=null,CFG=null;
+const view={start:0,n:200};
+const fmtT=ms=>new Date(ms).toISOString().slice(0,16).replace('T',' ');
+const money=x=>(x<0?'-':'')+Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function setStatus(msg,err){const s=$('#status');s.textContent=msg;s.className=err?'err':'';}
+
+function showParams(){
+  const v=$('#strategy').value;
+  document.querySelectorAll('.p-sma').forEach(e=>e.classList.toggle('hide',v!=='sma'));
+  document.querySelectorAll('.p-rsi').forEach(e=>e.classList.toggle('hide',v!=='rsi'));
+  document.querySelectorAll('.p-brk').forEach(e=>e.classList.toggle('hide',v!=='breakout'));
+}
+$('#strategy').addEventListener('change',showParams);
+
+$('#file').addEventListener('change',async ev=>{
+  const f=ev.target.files[0];if(!f)return;
+  $('#run').disabled=true;RAW=null;
+  setStatus('Đang đọc '+f.name+' ...');
+  try{
+    const text=await f.text();
+    RAW=parseCSV(text);
+    const n=RAW.t.length;
+    $('#from').value='';$('#to').value='';
+    setStatus(f.name+': '+n.toLocaleString()+' nến, từ '+fmtT(RAW.t[0])+' đến '+fmtT(RAW.t[n-1])+'. Bấm "Chạy backtest".');
+    $('#run').disabled=false;
+  }catch(e){setStatus(e.message||String(e),true);}
+});
+
+function readCfg(){
+  const num=id=>{const v=parseFloat($('#'+id).value);return v===v?v:0;};
+  const cfg={
+    strategy:$('#strategy').value,fast:Math.floor(num('fast')),slow:Math.floor(num('slow')),
+    period:Math.floor(num('period')),low:num('low'),high:num('high'),n:Math.floor(num('n')),
+    longOnly:$('#longonly').checked,capital:num('capital'),lots:num('lots'),spread:num('spread'),
+    commission:num('commission'),contract:num('contract'),sl:num('sl'),tp:num('tp')
+  };
+  if(cfg.capital<=0)throw new Error('Vốn phải lớn hơn 0.');
+  if(cfg.lots<=0)throw new Error('Khối lượng phải lớn hơn 0.');
+  if(cfg.contract<=0)throw new Error('Số oz mỗi lot phải lớn hơn 0.');
+  if(cfg.strategy==='sma'&&(cfg.fast<1||cfg.slow<2))throw new Error('Chu kỳ MA không hợp lệ.');
+  if(cfg.strategy==='rsi'&&cfg.period<2)throw new Error('Chu kỳ RSI không hợp lệ.');
+  if(cfg.strategy==='breakout'&&cfg.n<2)throw new Error('Số nến đỉnh đáy không hợp lệ.');
+  return cfg;
+}
+
+$('#run').addEventListener('click',()=>{
+  if(!RAW)return;
+  try{
+    CFG=readCfg();
+    const f=$('#from').value,t=$('#to').value;
+    let d=sliceRange(RAW,f?Date.parse(f+'T00:00:00Z'):null,t?Date.parse(t+'T00:00:00Z')+86400000:null);
+    d=resample(d,parseInt($('#resample').value,10));
+    if(d.t.length<100)throw new Error('Quá ít nến sau khi lọc ('+d.t.length+'). Cần ít nhất 100.');
+    setStatus('Đang chạy ...');
+    setTimeout(()=>{
+      try{
+        DATA=d;RES=runBacktest(d,CFG);
+        setStatus(d.t.length.toLocaleString()+' nến, '+RES.trades.length.toLocaleString()+' lệnh.');
+        $('#results').classList.remove('hide');
+        renderStats();renderTable();
+        view.n=Math.min(200,d.t.length);view.start=Math.max(0,d.t.length-view.n);
+        drawAll();
+      }catch(e){setStatus(e.message||String(e),true);}
+    },20);
+  }catch(e){setStatus(e.message||String(e),true);}
+});
+
+function renderStats(){
+  const s=RES.stats,box=$('#stats');box.innerHTML='';
+  const add=(label,val,tone)=>{const e=document.createElement('div');e.className='stat';
+    const b=document.createElement('b');b.textContent=val;if(tone)b.className=tone;
+    const sp=document.createElement('span');sp.textContent=label;e.append(b,sp);box.append(e);};
+  add('Lợi nhuận ròng (USD)',money(s.net),s.net>=0?'pos':'neg');
+  add('Lợi nhuận (%)',s.retPct.toFixed(2)+'%',s.retPct>=0?'pos':'neg');
+  add('Vốn cuối (USD)',money(s.final));
+  add('Sụt giảm tối đa (USD)',money(s.ddAbs),'neg');
+  add('Sụt giảm tối đa (%)',s.ddPct.toFixed(2)+'%','neg');
+  add('Số lệnh',String(s.count));
+  if(s.count){
+    add('Tỷ lệ thắng',s.winPct.toFixed(1)+'%');
+    add('Profit factor',isFinite(s.pf)?s.pf.toFixed(2):'∞');
+    add('Lãi/lỗ trung bình mỗi lệnh',money(s.avg),s.avg>=0?'pos':'neg');
+    add('Lãi trung bình (lệnh thắng)',money(s.avgWin),'pos');
+    add('Lỗ trung bình (lệnh thua)',money(s.avgLoss),'neg');
+    add('Mua / Bán',s.buys+' / '+s.sells);
+    add('Số nến giữ trung bình',s.avgBars.toFixed(1));
+  }
+  if(s.sharpe!==undefined)add('Sharpe (theo ngày, × √252)',s.sharpe.toFixed(2));
+}
+
+function renderTable(){
+  const tb=$('#tbody');tb.innerHTML='';
+  const tr=RES.trades,LIM=1000;
+  $('#tcount').textContent='('+tr.length.toLocaleString()+(tr.length>LIM?', hiển thị '+LIM+' lệnh gần nhất':'')+')';
+  const from=Math.max(0,tr.length-LIM),frag=document.createDocumentFragment();
+  for(let k=from;k<tr.length;k++){
+    const t=tr[k],row=document.createElement('tr');
+    const cells=[k+1,t.side>0?'BUY':'SELL',fmtT(DATA.t[t.ei]),t.entry.toFixed(2),fmtT(DATA.t[t.xi]),t.exit.toFixed(2),money(t.pnl),t.bars,t.why];
+    cells.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(j===6)td.className=t.pnl>=0?'pos':'neg';row.append(td);});
+    row.addEventListener('click',()=>focusIndex(t.ei));
+    frag.append(row);
+  }
+  tb.append(frag);
+}
+
+$('#dl').addEventListener('click',()=>{
+  if(!RES)return;
+  const rows=['stt,huong,vao_luc,gia_vao,thoat_luc,gia_thoat,lai_lo,so_nen,ly_do'];
+  RES.trades.forEach((t,k)=>rows.push([k+1,t.side>0?'BUY':'SELL',fmtT(DATA.t[t.ei]),t.entry.toFixed(2),fmtT(DATA.t[t.xi]),t.exit.toFixed(2),t.pnl.toFixed(2),t.bars,t.why].join(',')));
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));
+  a.download='lenh_backtest.csv';document.body.append(a);a.click();a.remove();
+});
+
+/* ---------------- Vẽ biểu đồ ---------------- */
+function prep(cv){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
+  const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+  return {ctx,w,h};
+}
+function clampView(){
+  const n=DATA.t.length;
+  view.n=Math.max(10,Math.min(n,view.n));
+  view.start=Math.max(0,Math.min(n-view.n,view.start));
+}
+const PAD={l:8,r:64,t:8,b:22};
+function drawPrice(){
+  if(!DATA)return;
+  clampView();
+  const cv=$('#price'),{ctx,w,h}=prep(cv),d=DATA,n=d.t.length;
+  const i0=Math.floor(view.start),i1=Math.min(n,Math.ceil(view.start+view.n));
+  let lo=Infinity,hi=-Infinity;
+  for(let i=i0;i<i1;i++){if(d.l[i]<lo)lo=d.l[i];if(d.h[i]>hi)hi=d.h[i];}
+  if(!(hi>lo)){hi=lo+1;}
+  const m=(hi-lo)*0.05;lo-=m;hi+=m;
+  const pw=w-PAD.l-PAD.r,ph=h-PAD.t-PAD.b,bw=pw/view.n;
+  const X=i=>PAD.l+(i-view.start+0.5)*bw,Y=p=>PAD.t+(hi-p)/(hi-lo)*ph;
+  const grid=css('--grid'),muted=css('--muted'),up=css('--up'),down=css('--down');
+  ctx.font='11px system-ui,sans-serif';ctx.textBaseline='middle';
+  ctx.strokeStyle=grid;ctx.fillStyle=muted;ctx.lineWidth=1;
+  for(let k=0;k<=5;k++){
+    const p=lo+(hi-lo)*k/5,y=Math.round(Y(p))+0.5;
+    ctx.beginPath();ctx.moveTo(PAD.l,y);ctx.lineTo(w-PAD.r,y);ctx.stroke();
+    ctx.textAlign='left';ctx.fillText(p.toFixed(2),w-PAD.r+4,y);
+  }
+  ctx.textAlign='center';ctx.textBaseline='top';
+  for(let k=0;k<=4;k++){
+    const idx=Math.min(n-1,Math.max(0,Math.round(view.start+view.n*k/4)));
+    const x=PAD.l+(idx-view.start+0.5)*bw;
+    if(x<PAD.l+20||x>w-PAD.r-20)continue;
+    ctx.fillText(fmtT(d.t[idx]),x,h-PAD.b+6);
+  }
+  const body=Math.max(1,bw*0.7);
+  for(let i=i0;i<i1;i++){
+    const x=X(i),isUp=d.c[i]>=d.o[i];
+    ctx.strokeStyle=ctx.fillStyle=isUp?up:down;
+    ctx.beginPath();ctx.moveTo(Math.round(x)+0.5,Y(d.h[i]));ctx.lineTo(Math.round(x)+0.5,Y(d.l[i]));ctx.stroke();
+    const y1=Y(d.o[i]),y2=Y(d.c[i]);
+    ctx.fillRect(x-body/2,Math.min(y1,y2),body,Math.max(1,Math.abs(y2-y1)));
+  }
+  if(RES){
+    for(const t of RES.trades){
+      if(t.xi<i0||t.ei>=i1)continue;
+      const col=t.pnl>=0?up:down,xe=X(t.ei),xx=X(t.xi);
+      ctx.strokeStyle=col;ctx.globalAlpha=0.6;ctx.setLineDash([4,3]);
+      ctx.beginPath();ctx.moveTo(xe,Y(t.entry));ctx.lineTo(xx,Y(t.exit));ctx.stroke();
+      ctx.setLineDash([]);ctx.globalAlpha=1;
+      if(t.ei>=i0&&t.ei<i1){
+        const y=Y(t.entry),s=6;ctx.fillStyle=t.side>0?up:down;ctx.beginPath();
+        if(t.side>0){ctx.moveTo(xe,y-1);ctx.lineTo(xe-s,y+s+2);ctx.lineTo(xe+s,y+s+2);}
+        else{ctx.moveTo(xe,y+1);ctx.lineTo(xe-s,y-s-2);ctx.lineTo(xe+s,y-s-2);}
+        ctx.closePath();ctx.fill();
+      }
+      if(t.xi>=i0&&t.xi<i1){
+        const y=Y(t.exit);ctx.strokeStyle=col;ctx.lineWidth=2;ctx.beginPath();
+        ctx.moveTo(xx-4,y-4);ctx.lineTo(xx+4,y+4);ctx.moveTo(xx+4,y-4);ctx.lineTo(xx-4,y+4);ctx.stroke();ctx.lineWidth=1;
+      }
+    }
+  }
+}
+function drawEquity(){
+  if(!RES)return;
+  const cv=$('#equity'),{ctx,w,h}=prep(cv),eq=RES.eq,n=eq.length;
+  const top=PAD.t,mid=Math.round(h*0.68),pw=w-PAD.l-PAD.r;
+  const grid=css('--grid'),muted=css('--muted'),acc=css('--accent'),down=css('--down');
+  let lo=Infinity,hi=-Infinity,peak=-Infinity,ddMin=0;
+  const dd=new Float64Array(n);
+  for(let i=0;i<n;i++){
+    if(eq[i]<lo)lo=eq[i];if(eq[i]>hi)hi=eq[i];
+    if(eq[i]>peak)peak=eq[i];dd[i]=(eq[i]-peak)/peak*100;if(dd[i]<ddMin)ddMin=dd[i];
+  }
+  if(!(hi>lo))hi=lo+1;
+  const stepX=i=>PAD.l+i/(n-1||1)*pw,Y=v=>top+(hi-v)/(hi-lo)*(mid-top-6);
+  ctx.font='11px system-ui,sans-serif';ctx.fillStyle=muted;ctx.strokeStyle=grid;ctx.textBaseline='middle';ctx.textAlign='left';
+  for(let k=0;k<=3;k++){
+    const v=lo+(hi-lo)*k/3,y=Math.round(Y(v))+0.5;
+    ctx.beginPath();ctx.moveTo(PAD.l,y);ctx.lineTo(w-PAD.r,y);ctx.stroke();
+    ctx.fillText(Math.round(v).toLocaleString(),w-PAD.r+4,y);
+  }
+  const stride=Math.max(1,Math.floor(n/pw));
+  ctx.strokeStyle=acc;ctx.lineWidth=1.5;ctx.beginPath();
+  for(let i=0;i<n;i+=stride){const x=stepX(i),y=Y(eq[i]);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}
+  ctx.lineTo(stepX(n-1),Y(eq[n-1]));ctx.stroke();ctx.lineWidth=1;
+  const base=mid+8,dh=h-base-18,dmin=Math.min(ddMin,-0.01);
+  ctx.fillStyle=down;ctx.globalAlpha=0.35;ctx.beginPath();ctx.moveTo(stepX(0),base);
+  for(let i=0;i<n;i+=stride)ctx.lineTo(stepX(i),base+dd[i]/dmin*dh);
+  ctx.lineTo(stepX(n-1),base+dd[n-1]/dmin*dh);ctx.lineTo(stepX(n-1),base);ctx.closePath();ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle=muted;ctx.textAlign='left';ctx.fillText('Sụt giảm '+ddMin.toFixed(1)+'%',PAD.l+2,base+dh+10);
+  // khung đang xem ở biểu đồ giá
+  if(DATA){
+    const a=stepX(view.start),b=stepX(Math.min(n-1,view.start+view.n));
+    ctx.fillStyle=acc;ctx.globalAlpha=0.15;ctx.fillRect(a,top,Math.max(2,b-a),h-top-16);ctx.globalAlpha=1;
+  }
+  ctx.textAlign='left';ctx.fillStyle=muted;
+  ctx.fillText(fmtT(DATA.t[0]),PAD.l,h-6);ctx.textAlign='right';ctx.fillText(fmtT(DATA.t[n-1]),w-PAD.r,h-6);
+}
+function drawAll(){drawPrice();drawEquity();}
+function focusIndex(i){view.start=i-view.n/2;drawAll();$('#price').scrollIntoView({block:'center',behavior:'smooth'});}
+
+/* ---------------- Thao tác ---------------- */
+const pc=$('#price');
+let drag=null;
+pc.addEventListener('pointerdown',e=>{drag={x:e.clientX,s:view.start};pc.setPointerCapture(e.pointerId);pc.style.cursor='grabbing';});
+pc.addEventListener('pointerup',()=>{drag=null;pc.style.cursor='grab';});
+pc.addEventListener('pointermove',e=>{
+  if(!DATA)return;
+  const bw=(pc.clientWidth-PAD.l-PAD.r)/view.n;
+  if(drag){view.start=drag.s-(e.clientX-drag.x)/bw;drawAll();return;}
+  const r=pc.getBoundingClientRect(),i=Math.floor(view.start+(e.clientX-r.left-PAD.l)/bw);
+  if(i>=0&&i<DATA.t.length){
+    const d=DATA;$('#hover').textContent=fmtT(d.t[i])+'  O '+d.o[i].toFixed(2)+'  H '+d.h[i].toFixed(2)+'  L '+d.l[i].toFixed(2)+'  C '+d.c[i].toFixed(2);
+  }
+});
+pc.addEventListener('wheel',e=>{
+  if(!DATA)return;e.preventDefault();
+  const r=pc.getBoundingClientRect(),bw=(pc.clientWidth-PAD.l-PAD.r)/view.n;
+  const at=view.start+(e.clientX-r.left-PAD.l)/bw,f=e.deltaY>0?1.2:1/1.2;
+  const nn=Math.max(10,Math.min(DATA.t.length,view.n*f));
+  view.start=at-(at-view.start)*(nn/view.n);view.n=nn;drawAll();
+},{passive:false});
+const zoom=f=>{if(!DATA)return;const c=view.start+view.n/2;view.n*=f;clampView();view.start=c-view.n/2;drawAll();};
+$('#zin').onclick=()=>zoom(1/1.5);$('#zout').onclick=()=>zoom(1.5);
+$('#pl').onclick=()=>{view.start-=view.n*0.5;drawAll();};
+$('#pr').onclick=()=>{view.start+=view.n*0.5;drawAll();};
+$('#pend').onclick=()=>{if(DATA){view.start=DATA.t.length;drawAll();}};
+$('#equity').addEventListener('click',e=>{
+  if(!DATA)return;
+  const cv=$('#equity'),r=cv.getBoundingClientRect(),pw=cv.clientWidth-PAD.l-PAD.r;
+  const f=Math.max(0,Math.min(1,(e.clientX-r.left-PAD.l)/pw));
+  view.start=f*(DATA.t.length-1)-view.n/2;drawAll();
+});
+window.addEventListener('resize',()=>{if(DATA)drawAll();});
+showParams();
+</script>
+</body>
+</html>
